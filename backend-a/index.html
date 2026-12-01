@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>高可用 Web 集群 · Backend A</title>
+<style>
+  :root { --accent: #2563eb; --ok: #16a34a; --warn: #dc2626; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+    min-height: 100vh; display: flex; flex-direction: column; color: #1e293b;
+  }
+  header {
+    background: var(--accent); color: #fff; padding: 18px 28px;
+    display: flex; align-items: center; justify-content: space-between;
+    box-shadow: 0 2px 8px rgba(37,99,235,.25);
+  }
+  header h1 { font-size: 20px; font-weight: 600; }
+  .badge {
+    background: rgba(255,255,255,.2); border: 1px solid rgba(255,255,255,.5);
+    padding: 4px 12px; border-radius: 999px; font-size: 13px;
+  }
+  main { flex: 1; padding: 28px; max-width: 960px; margin: 0 auto; width: 100%; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
+  .card {
+    background: #fff; border-radius: 14px; padding: 22px;
+    box-shadow: 0 4px 16px rgba(30,41,59,.08);
+  }
+  .card h2 { font-size: 15px; color: #64748b; margin-bottom: 14px; font-weight: 600; }
+  .kv { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed #e2e8f0; }
+  .kv:last-child { border-bottom: none; }
+  .kv .k { color: #64748b; } .kv .v { font-weight: 600; }
+  .status-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; }
+  .status-ok { background: var(--ok); } .status-fail { background: var(--warn); }
+  .arch { background: #f8fafc; border-radius: 10px; padding: 16px; margin-top: 18px; line-height: 1.9; font-size: 14px; }
+  .arch code { background: #e2e8f0; padding: 1px 7px; border-radius: 6px; font-size: 13px; }
+  footer {
+    text-align: center; color: #94a3b8; padding: 16px; font-size: 13px;
+    border-top: 1px solid #e2e8f0; background: #fff;
+  }
+  button {
+    background: var(--accent); color: #fff; border: none; padding: 8px 18px;
+    border-radius: 8px; cursor: pointer; font-size: 14px; margin-top: 12px;
+  }
+  button:hover { opacity: .9; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🖥️ 高可用 Web 集群 · Backend A</h1>
+  <span class="badge" id="node-badge">节点 192.168.10.13</span>
+</header>
+
+<main>
+  <div class="grid">
+    <div class="card">
+      <h2>服务信息</h2>
+      <div class="kv"><span class="k">节点标识</span><span class="v">Backend A</span></div>
+      <div class="kv"><span class="k">监听端口</span><span class="v">8081</span></div>
+      <div class="kv"><span class="k">角色</span><span class="v">后端 Web 服务</span></div>
+      <div class="kv"><span class="k">运行状态</span><span class="v"><span class="status-dot status-ok" id="dot"></span><span id="state-text">检测中…</span></span></div>
+    </div>
+
+    <div class="card">
+      <h2>健康检查</h2>
+      <div class="kv"><span class="k">检查路径</span><span class="v"><code>/healthz</code></span></div>
+      <div class="kv"><span class="k">返回内容</span><span class="v" id="health-body">—</span></div>
+      <div class="kv"><span class="k">HTTP 状态</span><span class="v" id="health-code">—</span></div>
+      <button onclick="checkHealth()">立即刷新</button>
+    </div>
+  </div>
+
+  <div class="arch">
+    <h2 style="margin-bottom:8px">集群链路</h2>
+    <p>客户端 → <code>VIP 192.168.10.100</code> → <code>HAProxy :80</code> → <code>Backend A :8081</code> / <code>Backend B :8082</code></p>
+    <p>本页由 <strong>Backend A</strong>（郑涵 负责）提供，负载由 HAProxy 轮询分发。</p>
+  </div>
+</main>
+
+<footer>小组实验一 · 高可用 Web 服务集群与故障注入演练 · Backend A</footer>
+
+<script>
+function checkHealth() {
+  const dot = document.getElementById('dot');
+  const state = document.getElementById('state-text');
+  const body = document.getElementById('health-body');
+  const code = document.getElementById('health-code');
+  fetch('/healthz')
+    .then(r => {
+      code.textContent = r.status;
+      if (r.ok) { dot.className = 'status-dot status-ok'; state.textContent = '在线'; }
+      else { dot.className = 'status-dot status-fail'; state.textContent = '异常'; }
+      return r.text();
+    })
+    .then(t => { body.textContent = t; })
+    .catch(() => {
+      dot.className = 'status-dot status-fail';
+      state.textContent = '离线';
+      code.textContent = 'ERR';
+      body.textContent = '无法连接';
+    });
+}
+checkHealth();
+</script>
+</body>
+</html>
