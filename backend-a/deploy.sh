@@ -28,12 +28,13 @@
 #   实测自愈数据见 README.md 的验证记录。
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 NAME="backend-a"
 DEFAULT_PORT=8081
 HEALTH_PATH="/healthz"
 HEALTH_BODY='{"status":"ok"}'
-
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BIND="${BIND:-0.0.0.0}"
 DOCROOT="${DOCROOT:-/var/www/${NAME}}"
 PIDFILE="${PIDFILE:-/tmp/${NAME}.pid}"
 SUP_PIDFILE="${SUP_PIDFILE:-/tmp/${NAME}-supervisor.pid}"
@@ -43,6 +44,7 @@ HEALTH_RETRY="${HEALTH_RETRY:-10}"
 HEALTH_INTERVAL="${HEALTH_INTERVAL:-0.5}"
 SUPERVISE_PY="${SUPERVISE_PY:-${SCRIPT_DIR}/supervise.py}"
 RESTART_INTERVAL="${RESTART_INTERVAL:-0.5}"
+NEW_PID=""
 
 log() { printf '[%s] %s\n' "$(date '+%H:%M:%S')" "$*"; }
 die() { log "错误：$*"; exit 1; }
@@ -62,7 +64,18 @@ pid_cmdline() {
     fi
 }
 
+# 兜底：健康自检失败或中途异常退出时，尽量收掉本次启动的进程，避免留下孤儿
+cleanup_on_exit() {
+  local status=$?
+  if [ "$status" -ne 0 ] && [ -n "${NEW_PID:-}" ]; then
+    kill "$NEW_PID" 2>/dev/null || true
+    rm -f "$PIDFILE"
+  fi
+}
+trap cleanup_on_exit EXIT
+
 # 停服务：只停"确认是我们自己的 http.server"的进程，避免 PID 被系统复用后误杀
+# 同时匹配端口和文档根，保证同主机 A/B 双实例互不误伤
 stop_server() {
     [ -f "$PIDFILE" ] || return 0
     local old
@@ -79,7 +92,7 @@ stop_server() {
     local cmdline
     cmdline="$(pid_cmdline "$old")"
     case "$cmdline" in
-        *http.server*) : ;;
+        *" -m http.server ${PORT} "*"--directory ${DOCROOT}"*) : ;;
         *) log "PID ${old} 不是本服务的 http.server 进程（cmdline: ${cmdline:-不可读}），跳过停止"; return 0 ;;
     esac
 
@@ -210,9 +223,10 @@ start_service() {
 
     if [ "$NO_WATCH" = "1" ]; then
         rm -f "$SUP_PIDFILE" "$WATCHFLAG"
-        nohup python3 -m http.server "$PORT" --bind 0.0.0.0 --directory "$DOCROOT" \
+        nohup python3 -m http.server "$PORT" --bind "$BIND" --directory "$DOCROOT" \
             >> "$LOGFILE" 2>&1 &
-        printf '%s\n' "$!" > "$PIDFILE"
+        NEW_PID=$!
+        printf '%s\n' "$NEW_PID" > "$PIDFILE"
         log "服务已启动（PID $(cat "$PIDFILE")，端口 ${PORT}，无守护模式）"
         return 0
     fi
@@ -225,7 +239,8 @@ start_service() {
         --pidfile "$PIDFILE" --flag "$WATCHFLAG" \
         --interval "$RESTART_INTERVAL" --python "$remote_python" \
         >> "$LOGFILE" 2>&1 &
-    printf '%s\n' "$!" > "$SUP_PIDFILE"
+    NEW_PID=$!
+    printf '%s\n' "$NEW_PID" > "$SUP_PIDFILE"
     log "守护进程已启动（PID $(cat "$SUP_PIDFILE")，重启间隔 ${RESTART_INTERVAL}s）"
     log "${NAME} 启动中（端口 ${PORT}，文档根 ${DOCROOT}，日志 ${LOGFILE}）"
 }
@@ -340,6 +355,7 @@ fi
 case "$PORT" in
     ''|*[!0-9]*) die "端口必须是纯数字，收到：'${PORT}'" ;;
 esac
+PORT=$((10#$PORT))
 if [ "$PORT" -lt 1 ] || [ "$PORT" -gt 65535 ]; then
     die "端口超出范围 1-65535，收到：${PORT}"
 fi
@@ -360,8 +376,9 @@ case "$ACTION" in
         : ;;
 esac
 
-command -v python3 >/dev/null 2>&1 || die "python3 未安装（Ubuntu: sudo apt install -y python3）"
-command -v curl >/dev/null 2>&1 || die "curl 未安装（Ubuntu: sudo apt install -y curl）"
+for dependency in python3 curl tr; do
+    command -v "$dependency" >/dev/null 2>&1 || die "${dependency} 未安装（Ubuntu: sudo apt install -y ${dependency}）"
+done
 
 deploy_content
 stop_all
@@ -378,6 +395,9 @@ fi
 start_service
 
 health_check || exit 1
+
+# 成功路径：清空 NEW_PID，避免 EXIT trap 在正常退出时误收进程
+NEW_PID=""
 
 log "部署完成：http://127.0.0.1:${PORT}/"
 if [ "$NO_WATCH" = "1" ]; then
