@@ -1,0 +1,9 @@
+# 后端 A：保证脚本在任何平台上检出都是 LF 换行
+#
+# 背景：本仓库 core.autocrlf=true，若不加这条，在 Windows 上 clone 出来的
+# deploy.sh / verify.sh / supervise.py 会被转成 CRLF，拷到 Ubuntu 执行就会报：
+#   bash: ./deploy.sh: /usr/bin/env bash^M: bad interpreter: No such file or directory
+#
+# 所以这里把 shell 与 python 脚本固定为 LF（仓库内与检出后都是 LF）。
+*.sh  text eol=lf
+*.py  text eol=lf

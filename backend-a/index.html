@@ -58,7 +58,7 @@
     <div class="card">
       <h2>服务信息</h2>
       <div class="kv"><span class="k">节点标识</span><span class="v">Backend A</span></div>
-      <div class="kv"><span class="k">监听端口</span><span class="v">8081</span></div>
+      <div class="kv"><span class="k">监听端口</span><span class="v" id="port-text">8081</span></div>
       <div class="kv"><span class="k">角色</span><span class="v">后端 Web 服务</span></div>
       <div class="kv"><span class="k">运行状态</span><span class="v"><span class="status-dot status-ok" id="dot"></span><span id="state-text">检测中…</span></span></div>
     </div>
@@ -82,6 +82,17 @@
 <footer>小组实验一 · 高可用 Web 服务集群与故障注入演练 · Backend A</footer>
 
 <script>
+// 端口不写死：按当前页面的实际来源显示（约定值 8081；经 VIP:80 访问时提示 HAProxy 转发）
+(function showPort() {
+  var el = document.getElementById('port-text');
+  if (!el) return;
+  if (window.location.port) {
+    el.textContent = window.location.port;
+  } else if (window.location.protocol === 'http:') {
+    el.textContent = '80（HAProxy 转发）';
+  }
+})();
+
 function checkHealth() {
   const dot = document.getElementById('dot');
   const state = document.getElementById('state-text');
