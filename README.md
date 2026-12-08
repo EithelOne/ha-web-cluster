@@ -18,3 +18,5 @@
 - 后端端口：8081（A）、8082（B）
 - 健康检查：GET /healthz，inter 2s，fall 3，rise 2
 - 错误码：200 正常、502 后端全宕、503 摘除暂态、504 超时
+
+后端部署方式和本地 A/B 验证步骤见 [docs/backend-deployment.md](docs/backend-deployment.md)。
